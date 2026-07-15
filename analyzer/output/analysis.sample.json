@@ -1,0 +1,930 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-07-15T14:00:00+00:00",
+  "model": "gpt-4o-mini",
+  "repo_root": "/path/to/spring-rest-sakila",
+  "file_count": 188,
+  "total_lines": 9946,
+  "overview": {
+    "name": "spring-rest-sakila",
+    "purpose": "spring-rest-sakila is a Spring Boot REST API service that exposes CRUD and reporting endpoints over the MySQL Sakila sample database. It models a DVD-rental store and lets clients manage films, actors, customers, staff, stores, rentals, and payments, plus generate simple sales reports. Authentication uses JWT; hypermedia is provided via Spring HATEOAS; persistence uses Spring Data JPA with Querydsl for typed dynamic queries and MapStruct for DTO/entity mapping.",
+    "tech_stack": [
+      "Java 17",
+      "Spring Boot 3 (Web, Data JPA, HATEOAS, Security, REST Docs)",
+      "Querydsl (typed dynamic queries)",
+      "MapStruct (DTO/entity mapping)",
+      "Lombok",
+      "MySQL 8 (Sakila schema)",
+      "Redis (JWT/session support)",
+      "Gradle (Kotlin DSL)"
+    ],
+    "architecture": "Service-per-domain layout under com.example.app.services.<module>, with each module split into controller / service / repository (JPA + Querydsl custom impl) / assembler (HATEOAS) / domain (dto, entity, mapper, vo, converter, serializer). Shared cross-cutting concerns (security filters, JWT, MDC logging filter, common DTOs/entities, exception handling, generic mapper) live under com.example.app.common, with @Configuration classes in com.example.app.config.",
+    "notable_patterns": [
+      "Layered architecture (Controller -> Service -> Repository) with clean interface/impl separation",
+      "HATEOAS RepresentationModelAssemblers per resource",
+      "Querydsl custom repositories for dynamic filtering (FilmRepositoryCustom, etc.)",
+      "MapStruct GenericMapper<E, D> for entity/DTO conversion",
+      "Method-level RBAC via @Secured(UserRole.Constants.ROLE_*)",
+      "JWT authentication filter + provider registered at security config level",
+      "MDC-based request logging filter for structured logs",
+      "Global exception handling via @ControllerAdvice"
+    ],
+    "risks_or_smells": [
+      "Update endpoints return 200 without a body; consider returning updated resource or Location for consistency.",
+      "RentalController.returnDvd accepts an untyped Map<String, String> body - a dedicated DTO would improve validation and documentation.",
+      "Assemblers, mappers, and DTO nested classes create significant boilerplate; some could be simplified with records.",
+      "@Secured is on individual methods with string constants; a role-based policy centralization would reduce drift risk."
+    ]
+  },
+  "modules": [
+    {
+      "name": "root",
+      "file_count": 1,
+      "layers": {"application": 1},
+      "responsibilities": ["Spring Boot application entry point"],
+      "endpoints": []
+    },
+    {
+      "name": "config",
+      "file_count": 5,
+      "layers": {"config": 5},
+      "responsibilities": [
+        "SecurityFilterConfig: wire JWT filter into Spring Security filter chain",
+        "AuthConfig: expose PasswordEncoder and AuthenticationManager beans",
+        "PersistenceConfig: JPA + Querydsl configuration",
+        "RedisConfig: RedisTemplate and connection factory",
+        "LoggingFilterConfig: register MdcLoggingFilter"
+      ],
+      "endpoints": []
+    },
+    {
+      "name": "common",
+      "file_count": 24,
+      "layers": {
+        "security": 4,
+        "filter": 1,
+        "exception": 3,
+        "dto": 4,
+        "entity": 1,
+        "mapper": 3,
+        "converter": 0,
+        "constant": 7,
+        "util": 1
+      },
+      "responsibilities": [
+        "Cross-cutting concerns: JWT security stack, request logging, exceptions",
+        "Shared value types (FullName), generic mapper contract, error envelope"
+      ],
+      "endpoints": []
+    },
+    {
+      "name": "auth",
+      "file_count": 14,
+      "layers": {"controller": 1, "service": 2, "repository": 2, "dto": 2, "entity": 4, "converter": 2, "other": 1},
+      "responsibilities": [
+        "AuthorityService: authenticate users and issue JWTs backed by Sakila staff records"
+      ],
+      "endpoints": ["POST /login"]
+    },
+    {
+      "name": "catalog",
+      "file_count": 32,
+      "layers": {
+        "controller": 2, "service": 4, "repository": 6, "assembler": 4,
+        "dto": 4, "entity": 6, "mapper": 4, "converter": 1, "serializer": 1
+      },
+      "responsibilities": [
+        "FilmServiceImpl: CRUD films, list actors on a film, look up film details and rental price",
+        "ActorServiceImpl: CRUD actors, list films for an actor, search actors by name"
+      ],
+      "endpoints": [
+        "DELETE /actors/{actorId}",
+        "DELETE /actors/{actorId}/films/{filmId}",
+        "DELETE /films/{filmId}",
+        "GET /actors",
+        "GET /actors/{actorId}",
+        "GET /actors/{actorId}/details",
+        "GET /actors/{actorId}/films",
+        "GET /actors/{actorId}/films/{filmId}",
+        "GET /actors/{actorId}/films/{filmId}/details",
+        "GET /films",
+        "GET /films/{filmId}",
+        "GET /films/{filmId}/actors",
+        "GET /films/{filmId}/actors/{actorId}",
+        "GET /films/{filmId}/details",
+        "POST /actors",
+        "POST /actors/search",
+        "POST /actors/{actorId}/films",
+        "POST /films",
+        "PUT /actors/{actorId}",
+        "PUT /films/{filmId}"
+      ]
+    },
+    {
+      "name": "customer",
+      "file_count": 18,
+      "layers": {"controller": 1, "service": 2, "repository": 4, "assembler": 2, "dto": 3, "entity": 3, "mapper": 3},
+      "responsibilities": [
+        "CustomerServiceImpl: CRUD customers, list customer rentals and payments, expose customer details view"
+      ],
+      "endpoints": [
+        "DELETE /customers/{customerId}",
+        "GET /customers",
+        "GET /customers/{customerId}",
+        "GET /customers/{customerId}/details",
+        "GET /customers/{customerId}/payments",
+        "GET /customers/{customerId}/rentals",
+        "POST /customers",
+        "PUT /customers/{customerId}"
+      ]
+    },
+    {
+      "name": "location",
+      "file_count": 22,
+      "layers": {"controller": 1, "service": 6, "repository": 6, "assembler": 3, "dto": 3, "entity": 3, "mapper": 3, "converter": 1},
+      "responsibilities": [
+        "AddressServiceImpl / CityServiceImpl / CountryServiceImpl: manage addresses, cities and countries"
+      ],
+      "endpoints": [
+        "DELETE /location/addresses/{addressId}",
+        "DELETE /location/cities/{cityId}",
+        "GET /location/addresses",
+        "GET /location/addresses/{addressId}",
+        "GET /location/addresses/{addressId}/details",
+        "GET /location/cities",
+        "GET /location/cities/{cityId}",
+        "POST /location/addresses",
+        "POST /location/cities",
+        "PUT /location/addresses/{addressId}",
+        "PUT /location/cities/{cityId}"
+      ]
+    },
+    {
+      "name": "payment",
+      "file_count": 14,
+      "layers": {"controller": 1, "service": 2, "repository": 4, "assembler": 2, "dto": 2, "entity": 2, "mapper": 2},
+      "responsibilities": [
+        "PaymentServiceImpl: list, read, update and delete payment records with details projection"
+      ],
+      "endpoints": [
+        "DELETE /payments/{paymentId}",
+        "GET /payments",
+        "GET /payments/{paymentId}",
+        "GET /payments/{paymentId}/details",
+        "PUT /payments/{paymentId}"
+      ]
+    },
+    {
+      "name": "rental",
+      "file_count": 16,
+      "layers": {"controller": 1, "service": 2, "repository": 4, "assembler": 2, "dto": 2, "entity": 2, "mapper": 2, "other": 1},
+      "responsibilities": [
+        "RentalServiceImpl: rent a DVD, return a DVD, list/read/update/delete rentals"
+      ],
+      "endpoints": [
+        "DELETE /rentals/{rentalId}",
+        "GET /rentals",
+        "GET /rentals/{rentalId}",
+        "POST /rentals",
+        "PUT /rentals/return",
+        "PUT /rentals/{rentalId}"
+      ]
+    },
+    {
+      "name": "staff",
+      "file_count": 18,
+      "layers": {"controller": 1, "service": 2, "repository": 4, "assembler": 3, "dto": 3, "entity": 2, "mapper": 3},
+      "responsibilities": [
+        "StaffServiceImpl: CRUD staff, expose staff details view"
+      ],
+      "endpoints": [
+        "DELETE /staffs/{staffId}",
+        "GET /staffs",
+        "GET /staffs/{staffId}",
+        "GET /staffs/{staffId}/details",
+        "POST /staffs",
+        "PUT /staffs/{staffId}"
+      ]
+    },
+    {
+      "name": "store",
+      "file_count": 24,
+      "layers": {"controller": 2, "service": 4, "repository": 4, "assembler": 4, "dto": 4, "entity": 3, "mapper": 3},
+      "responsibilities": [
+        "StoreServiceImpl: CRUD stores and manage store staff relations",
+        "ReportServiceImpl: aggregate sales reports by category and by store"
+      ],
+      "endpoints": [
+        "DELETE /stores/{storeId}",
+        "DELETE /stores/{storeId}/staffs/{staffId}",
+        "GET /reports/sales/categories",
+        "GET /reports/sales/stores",
+        "GET /stores",
+        "GET /stores/{storeId}",
+        "GET /stores/{storeId}/details",
+        "GET /stores/{storeId}/staffs",
+        "GET /stores/{storeId}/staffs/{staffId}",
+        "POST /stores",
+        "POST /stores/{storeId}/staffs/{staffId}",
+        "PUT /stores/{storeId}",
+        "PUT /stores/{storeId}/staffs/{staffId}"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "file_path": "src/main/java/com/example/app/SpringRestSakilaApplication.java",
+      "package": "com.example.app",
+      "class_name": "SpringRestSakilaApplication",
+      "kind": "class",
+      "layer": "application",
+      "module": "root",
+      "summary": "Spring Boot application entry point. Bootstraps component scanning, auto-configuration, and the embedded web container via SpringApplication.run.",
+      "key_methods": [
+        {
+          "name": "main",
+          "signature": "public static void main(String[] args)",
+          "description": "Starts the Spring application context.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        }
+      ],
+      "dependencies": [
+        "org.springframework.boot.SpringApplication",
+        "org.springframework.boot.autoconfigure.SpringBootApplication"
+      ],
+      "complexity": "low",
+      "notes": ["Minimal bootstrap class - all wiring is delegated to @SpringBootApplication and @Configuration classes."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/config/SecurityFilterConfig.java",
+      "package": "com.example.app.config",
+      "class_name": "SecurityFilterConfig",
+      "kind": "class",
+      "layer": "config",
+      "module": "config",
+      "summary": "Configures the Spring Security filter chain: registers the JWT authentication filter, disables CSRF for stateless APIs, wires the AuthenticationManager, and applies method-security defaults so @Secured is honored.",
+      "key_methods": [
+        {
+          "name": "securityFilterChain",
+          "signature": "public SecurityFilterChain securityFilterChain(HttpSecurity http)",
+          "description": "Builds the stateless security filter chain and inserts JwtAuthenticationFilter before UsernamePasswordAuthenticationFilter.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        }
+      ],
+      "dependencies": [
+        "com.example.app.common.security.JwtAuthenticationFilter",
+        "com.example.app.common.security.JwtAuthenticationProvider",
+        "org.springframework.security.config.annotation.web.builders.HttpSecurity"
+      ],
+      "complexity": "medium",
+      "notes": ["Stateless: session creation policy STATELESS.", "CSRF is disabled - acceptable because there is no browser session."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/config/PersistenceConfig.java",
+      "package": "com.example.app.config",
+      "class_name": "PersistenceConfig",
+      "kind": "class",
+      "layer": "config",
+      "module": "config",
+      "summary": "JPA + Querydsl configuration. Registers a JPAQueryFactory bean used by custom repository implementations for typed dynamic queries.",
+      "key_methods": [
+        {
+          "name": "jpaQueryFactory",
+          "signature": "public JPAQueryFactory jpaQueryFactory(EntityManager em)",
+          "description": "Builds a JPAQueryFactory over the injected EntityManager.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        }
+      ],
+      "dependencies": ["com.querydsl.jpa.impl.JPAQueryFactory", "jakarta.persistence.EntityManager"],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/common/security/JwtAuthenticationFilter.java",
+      "package": "com.example.app.common.security",
+      "class_name": "JwtAuthenticationFilter",
+      "kind": "class",
+      "layer": "security",
+      "module": "common",
+      "summary": "Extracts a bearer JWT from the Authorization header, delegates verification to the AuthenticationManager, and populates the SecurityContext for the current request. Continues the filter chain regardless so unauthenticated public endpoints still work.",
+      "key_methods": [
+        {
+          "name": "doFilterInternal",
+          "signature": "protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)",
+          "description": "Parses the Authorization header, authenticates the token, sets SecurityContextHolder, and forwards the request.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        }
+      ],
+      "dependencies": [
+        "org.springframework.security.authentication.AuthenticationManager",
+        "org.springframework.web.filter.OncePerRequestFilter"
+      ],
+      "complexity": "medium",
+      "notes": ["Silently continues on parse failure - protected endpoints are still guarded by method security."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/common/security/JwtTokenProvider.java",
+      "package": "com.example.app.common.security",
+      "class_name": "JwtTokenProvider",
+      "kind": "class",
+      "layer": "security",
+      "module": "common",
+      "summary": "Encapsulates JWT creation and validation. Signs tokens using a configured secret, embeds user identity and roles as claims, and validates signature + expiration on inbound tokens.",
+      "key_methods": [
+        {
+          "name": "createToken",
+          "signature": "public String createToken(String username, Collection<? extends GrantedAuthority> authorities)",
+          "description": "Builds a signed JWT with subject, roles claim, issued-at and expiration.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        },
+        {
+          "name": "validateToken",
+          "signature": "public boolean validateToken(String token)",
+          "description": "Parses and verifies the token signature and expiration; returns false on any exception.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        },
+        {
+          "name": "getAuthentication",
+          "signature": "public Authentication getAuthentication(String token)",
+          "description": "Extracts identity and authorities from a validated token and returns a JwtAuthenticationToken.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        }
+      ],
+      "dependencies": ["io.jsonwebtoken.Jwts", "org.springframework.security.core.Authentication"],
+      "complexity": "medium",
+      "notes": ["Secret and expiration are injected from application properties.", "Consider using Nimbus JOSE for jwks-based rotation in future."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/common/filter/MdcLoggingFilter.java",
+      "package": "com.example.app.common.filter",
+      "class_name": "MdcLoggingFilter",
+      "kind": "class",
+      "layer": "filter",
+      "module": "common",
+      "summary": "Servlet filter that populates the SLF4J MDC with a per-request correlation ID so downstream log entries can be traced back to a single HTTP call.",
+      "key_methods": [
+        {
+          "name": "doFilterInternal",
+          "signature": "protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)",
+          "description": "Generates a request id, pushes it into MDC, executes the chain, then clears MDC.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        }
+      ],
+      "dependencies": ["org.slf4j.MDC", "org.springframework.web.filter.OncePerRequestFilter"],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/common/exception/ResourceNotFoundException.java",
+      "package": "com.example.app.common.exception",
+      "class_name": "ResourceNotFoundException",
+      "kind": "class",
+      "layer": "exception",
+      "module": "common",
+      "summary": "Runtime exception used by services to signal that a requested entity was not found; mapped to HTTP 404 by the global error handler.",
+      "key_methods": [],
+      "dependencies": [],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/common/domain/mapper/GenericMapper.java",
+      "package": "com.example.app.common.domain.mapper",
+      "class_name": "GenericMapper",
+      "kind": "interface",
+      "layer": "mapper",
+      "module": "common",
+      "summary": "Generic MapStruct contract with symmetric toDto / toEntity conversions plus collection variants. Concrete module mappers extend this to eliminate boilerplate.",
+      "key_methods": [
+        {
+          "name": "toDto",
+          "signature": "D toDto(E entity)",
+          "description": "Maps a single entity to its DTO representation.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        },
+        {
+          "name": "toEntity",
+          "signature": "E toEntity(D dto)",
+          "description": "Maps a DTO to its entity form for persistence.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        }
+      ],
+      "dependencies": ["org.mapstruct.Mapper"],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/auth/controller/LoginController.java",
+      "package": "com.example.app.services.auth.controller",
+      "class_name": "LoginController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "auth",
+      "summary": "Exposes the single /login endpoint that authenticates a user with username/password and returns a JWT via the Authorization response header.",
+      "key_methods": [
+        {
+          "name": "userLogin",
+          "signature": "public ResponseEntity<Void> userLogin(@RequestBody AuthorityDto.Login login)",
+          "description": "Delegates to AuthorityService to verify credentials and returns 200 with the issued JWT set on the response header.",
+          "http_method": "POST",
+          "http_path": "/login",
+          "complexity": "low"
+        }
+      ],
+      "dependencies": [
+        "com.example.app.services.auth.service.AuthorityService",
+        "com.example.app.services.auth.domain.dto.AuthorityDto"
+      ],
+      "complexity": "low",
+      "notes": ["Public endpoint - not protected by @Secured."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/auth/service/AuthorityServiceImpl.java",
+      "package": "com.example.app.services.auth.service",
+      "class_name": "AuthorityServiceImpl",
+      "kind": "class",
+      "layer": "service",
+      "module": "auth",
+      "summary": "AuthorityService implementation. Loads staff credentials, validates passwords with the configured PasswordEncoder, and issues JWTs via JwtTokenProvider. Also loads user details for the JWT authentication provider.",
+      "key_methods": [
+        {
+          "name": "authenticate",
+          "signature": "public String authenticate(AuthorityDto.Login login)",
+          "description": "Verifies the submitted credentials against the staff record and returns a signed JWT on success. Throws BadCredentialsException on failure.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        },
+        {
+          "name": "loadUserByUsername",
+          "signature": "public UserDetails loadUserByUsername(String username)",
+          "description": "UserDetailsService implementation used by the JWT authentication provider.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        }
+      ],
+      "dependencies": [
+        "com.example.app.common.security.JwtTokenProvider",
+        "org.springframework.security.crypto.password.PasswordEncoder",
+        "org.springframework.security.core.userdetails.UserDetailsService"
+      ],
+      "complexity": "medium",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/catalog/controller/FilmController.java",
+      "package": "com.example.app.services.catalog.controller",
+      "class_name": "FilmController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "catalog",
+      "summary": "REST controller for /films. Provides paginated listing with category / release-year / rating filters, CRUD on films, actor navigation from a film, and a details projection. All endpoints are guarded by @Secured with either ROLE_READ or ROLE_MANAGE.",
+      "key_methods": [
+        {
+          "name": "getFilmList",
+          "signature": "public ResponseEntity<CollectionModel<FilmDto.FilmResponse>> getFilmList(String category, String releaseYear, String rating, Pageable pageable)",
+          "description": "Returns a paginated collection of films filtered by the optional query parameters.",
+          "http_method": "GET",
+          "http_path": "/films",
+          "complexity": "medium"
+        },
+        {
+          "name": "addFilm",
+          "signature": "public ResponseEntity<Void> addFilm(@RequestBody FilmDto.FilmRequest model)",
+          "description": "Creates a new film and returns 201 with a Location header pointing at the new resource.",
+          "http_method": "POST",
+          "http_path": "/films",
+          "complexity": "low"
+        },
+        {
+          "name": "getFilm",
+          "signature": "public ResponseEntity<FilmDto.FilmResponse> getFilm(@PathVariable Integer filmId)",
+          "description": "Fetches a single film by id or returns 404 if it does not exist.",
+          "http_method": "GET",
+          "http_path": "/films/{filmId}",
+          "complexity": "low"
+        },
+        {
+          "name": "updateFilm",
+          "signature": "public ResponseEntity<Void> updateFilm(@PathVariable Integer filmId, @RequestBody FilmDto.FilmRequest model)",
+          "description": "Updates an existing film and returns 200.",
+          "http_method": "PUT",
+          "http_path": "/films/{filmId}",
+          "complexity": "low"
+        },
+        {
+          "name": "deleteFilm",
+          "signature": "public ResponseEntity<Void> deleteFilm(@PathVariable Integer filmId)",
+          "description": "Deletes the film and returns 204.",
+          "http_method": "DELETE",
+          "http_path": "/films/{filmId}",
+          "complexity": "low"
+        },
+        {
+          "name": "getFilmActorList",
+          "signature": "public ResponseEntity<CollectionModel<ActorDto.ActorResponse>> getFilmActorList(Integer filmId, Pageable pageable)",
+          "description": "Returns a paginated list of actors appearing in the film.",
+          "http_method": "GET",
+          "http_path": "/films/{filmId}/actors",
+          "complexity": "low"
+        },
+        {
+          "name": "getFilmActor",
+          "signature": "public ResponseEntity<ActorDto.ActorResponse> getFilmActor(Integer filmId, Integer actorId)",
+          "description": "Returns a single actor from a film's cast or 404 if not present.",
+          "http_method": "GET",
+          "http_path": "/films/{filmId}/actors/{actorId}",
+          "complexity": "low"
+        },
+        {
+          "name": "getFilmDetails",
+          "signature": "public ResponseEntity<FilmDetailsDto.FilmDetailsResponse> getFilmDetails(Integer filmId)",
+          "description": "Returns the denormalized details view for a film or 404.",
+          "http_method": "GET",
+          "http_path": "/films/{filmId}/details",
+          "complexity": "low"
+        }
+      ],
+      "dependencies": [
+        "com.example.app.services.catalog.service.FilmService",
+        "com.example.app.services.catalog.assembler.FilmRepresentationModelAssembler",
+        "com.example.app.common.constant.Category",
+        "com.example.app.common.constant.FilmRating"
+      ],
+      "complexity": "medium",
+      "notes": [
+        "Uses HATEOAS assemblers to build hypermedia responses.",
+        "Filter parameters parsed lazily - null-safe null checks used before parsing."
+      ]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/catalog/service/FilmServiceImpl.java",
+      "package": "com.example.app.services.catalog.service",
+      "class_name": "FilmServiceImpl",
+      "kind": "class",
+      "layer": "service",
+      "module": "catalog",
+      "summary": "FilmService implementation. Composes FilmRepository (JPA + Querydsl custom impl) and ActorRepository to fulfil catalog operations. Handles filtering, pagination, mapping between entities and DTOs, and computes rental price.",
+      "key_methods": [
+        {
+          "name": "getFilmList",
+          "signature": "public List<FilmDto.Film> getFilmList(FilmDto.FilterOption condition, Pageable pageable)",
+          "description": "Delegates to the custom Querydsl repository to filter films by category, release year and rating with pagination.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        },
+        {
+          "name": "getFilm",
+          "signature": "public Optional<FilmDto.Film> getFilm(Integer filmId)",
+          "description": "Loads a film by id and maps it to the DTO.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        },
+        {
+          "name": "addFilm",
+          "signature": "public FilmDto.Film addFilm(FilmDto.FilmRequest model)",
+          "description": "Persists a new film and returns the created DTO.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        },
+        {
+          "name": "updateFilm",
+          "signature": "public FilmDto.Film updateFilm(Integer filmId, FilmDto.FilmRequest model)",
+          "description": "Loads, patches and saves an existing film; throws ResourceNotFoundException if missing.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "medium"
+        },
+        {
+          "name": "deleteFilm",
+          "signature": "public void deleteFilm(Integer filmId)",
+          "description": "Removes a film by id.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        },
+        {
+          "name": "getFilmRentalPrice",
+          "signature": "public BigDecimal getFilmRentalPrice(Integer filmId)",
+          "description": "Returns the rental price for a film or throws ResourceNotFoundException.",
+          "http_method": null,
+          "http_path": null,
+          "complexity": "low"
+        }
+      ],
+      "dependencies": [
+        "com.example.app.services.catalog.repository.FilmRepository",
+        "com.example.app.services.catalog.repository.custom.FilmRepositoryCustom",
+        "com.example.app.services.catalog.domain.mapper.FilmMapper"
+      ],
+      "complexity": "medium",
+      "notes": ["Transactional boundaries are declared at the service layer via @Transactional."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/catalog/controller/ActorController.java",
+      "package": "com.example.app.services.catalog.controller",
+      "class_name": "ActorController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "catalog",
+      "summary": "REST controller for /actors. Supports CRUD on actors, navigation from actor to films, an actor-details projection, and a POST /actors/search endpoint for name-based lookup.",
+      "key_methods": [
+        {"name": "getActorList", "signature": "public ResponseEntity<CollectionModel<ActorDto.ActorResponse>> getActorList(Pageable pageable)", "description": "Paginated listing of actors.", "http_method": "GET", "http_path": "/actors", "complexity": "low"},
+        {"name": "addActor", "signature": "public ResponseEntity<Void> addActor(@RequestBody ActorDto.ActorRequest model)", "description": "Create actor; returns 201 with Location.", "http_method": "POST", "http_path": "/actors", "complexity": "low"},
+        {"name": "getActor", "signature": "public ResponseEntity<ActorDto.ActorResponse> getActor(@PathVariable Integer actorId)", "description": "Read actor by id.", "http_method": "GET", "http_path": "/actors/{actorId}", "complexity": "low"},
+        {"name": "updateActor", "signature": "public ResponseEntity<Void> updateActor(Integer actorId, ActorDto.ActorRequest model)", "description": "Update actor.", "http_method": "PUT", "http_path": "/actors/{actorId}", "complexity": "low"},
+        {"name": "deleteActor", "signature": "public ResponseEntity<Void> deleteActor(Integer actorId)", "description": "Delete actor.", "http_method": "DELETE", "http_path": "/actors/{actorId}", "complexity": "low"},
+        {"name": "getActorDetails", "signature": "public ResponseEntity<ActorDetailsDto.ActorDetailsResponse> getActorDetails(Integer actorId)", "description": "Actor details projection.", "http_method": "GET", "http_path": "/actors/{actorId}/details", "complexity": "low"},
+        {"name": "getActorFilmList", "signature": "public ResponseEntity<CollectionModel<FilmDto.FilmResponse>> getActorFilmList(Integer actorId, Pageable pageable)", "description": "Films performed by the actor.", "http_method": "GET", "http_path": "/actors/{actorId}/films", "complexity": "low"},
+        {"name": "addActorFilm", "signature": "public ResponseEntity<Void> addActorFilm(Integer actorId, ActorFilmDto model)", "description": "Link a film to an actor.", "http_method": "POST", "http_path": "/actors/{actorId}/films", "complexity": "low"},
+        {"name": "searchActor", "signature": "public ResponseEntity<CollectionModel<ActorDto.ActorResponse>> searchActor(ActorDto.SearchRequest req)", "description": "Search actors by name.", "http_method": "POST", "http_path": "/actors/search", "complexity": "medium"}
+      ],
+      "dependencies": ["com.example.app.services.catalog.service.ActorService"],
+      "complexity": "medium",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/customer/controller/CustomerController.java",
+      "package": "com.example.app.services.customer.controller",
+      "class_name": "CustomerController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "customer",
+      "summary": "REST controller for /customers. Supports CRUD, a details projection, and navigation to a customer's payments and rentals.",
+      "key_methods": [
+        {"name": "getCustomerList", "signature": "public ResponseEntity<CollectionModel<CustomerDto.CustomerResponse>> getCustomerList(Pageable pageable)", "description": "Paginated listing.", "http_method": "GET", "http_path": "/customers", "complexity": "low"},
+        {"name": "addCustomer", "signature": "public ResponseEntity<Void> addCustomer(CustomerDto.CustomerRequest model)", "description": "Create customer.", "http_method": "POST", "http_path": "/customers", "complexity": "low"},
+        {"name": "getCustomer", "signature": "public ResponseEntity<CustomerDto.CustomerResponse> getCustomer(Integer customerId)", "description": "Read customer.", "http_method": "GET", "http_path": "/customers/{customerId}", "complexity": "low"},
+        {"name": "updateCustomer", "signature": "public ResponseEntity<Void> updateCustomer(Integer customerId, CustomerDto.CustomerRequest model)", "description": "Update customer.", "http_method": "PUT", "http_path": "/customers/{customerId}", "complexity": "low"},
+        {"name": "deleteCustomer", "signature": "public ResponseEntity<Void> deleteCustomer(Integer customerId)", "description": "Delete customer.", "http_method": "DELETE", "http_path": "/customers/{customerId}", "complexity": "low"},
+        {"name": "getCustomerDetails", "signature": "public ResponseEntity<CustomerDetailsDto.CustomerDetailsResponse> getCustomerDetails(Integer customerId)", "description": "Denormalized customer view.", "http_method": "GET", "http_path": "/customers/{customerId}/details", "complexity": "low"},
+        {"name": "getCustomerPaymentList", "signature": "public ResponseEntity<CollectionModel<PaymentDto.PaymentResponse>> getCustomerPaymentList(Integer customerId, Pageable pageable)", "description": "Customer's payments.", "http_method": "GET", "http_path": "/customers/{customerId}/payments", "complexity": "low"},
+        {"name": "getCustomerRentalList", "signature": "public ResponseEntity<CollectionModel<RentalDto.RentalResponse>> getCustomerRentalList(Integer customerId, Pageable pageable)", "description": "Customer's rentals.", "http_method": "GET", "http_path": "/customers/{customerId}/rentals", "complexity": "low"}
+      ],
+      "dependencies": ["com.example.app.services.customer.service.CustomerService"],
+      "complexity": "medium",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/location/controller/LocationController.java",
+      "package": "com.example.app.services.location.controller",
+      "class_name": "LocationController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "location",
+      "summary": "REST controller for /location. Bundles CRUD endpoints for addresses and cities under a single controller.",
+      "key_methods": [
+        {"name": "getAddressList", "signature": "public ResponseEntity<CollectionModel<AddressDto.AddressResponse>> getAddressList(Pageable pageable)", "description": "List addresses.", "http_method": "GET", "http_path": "/location/addresses", "complexity": "low"},
+        {"name": "addAddress", "signature": "public ResponseEntity<Void> addAddress(AddressDto.AddressRequest model)", "description": "Create address.", "http_method": "POST", "http_path": "/location/addresses", "complexity": "low"},
+        {"name": "getAddress", "signature": "public ResponseEntity<AddressDto.AddressResponse> getAddress(Integer addressId)", "description": "Read address.", "http_method": "GET", "http_path": "/location/addresses/{addressId}", "complexity": "low"},
+        {"name": "updateAddress", "signature": "public ResponseEntity<Void> updateAddress(Integer addressId, AddressDto.AddressRequest model)", "description": "Update address.", "http_method": "PUT", "http_path": "/location/addresses/{addressId}", "complexity": "low"},
+        {"name": "deleteAddress", "signature": "public ResponseEntity<Void> deleteAddress(Integer addressId)", "description": "Delete address.", "http_method": "DELETE", "http_path": "/location/addresses/{addressId}", "complexity": "low"},
+        {"name": "getCityList", "signature": "public ResponseEntity<CollectionModel<CityDto.CityResponse>> getCityList(Pageable pageable)", "description": "List cities.", "http_method": "GET", "http_path": "/location/cities", "complexity": "low"},
+        {"name": "addCity", "signature": "public ResponseEntity<Void> addCity(CityDto.CityRequest model)", "description": "Create city.", "http_method": "POST", "http_path": "/location/cities", "complexity": "low"},
+        {"name": "getCity", "signature": "public ResponseEntity<CityDto.CityResponse> getCity(Integer cityId)", "description": "Read city.", "http_method": "GET", "http_path": "/location/cities/{cityId}", "complexity": "low"},
+        {"name": "updateCity", "signature": "public ResponseEntity<Void> updateCity(Integer cityId, CityDto.CityRequest model)", "description": "Update city.", "http_method": "PUT", "http_path": "/location/cities/{cityId}", "complexity": "low"},
+        {"name": "deleteCity", "signature": "public ResponseEntity<Void> deleteCity(Integer cityId)", "description": "Delete city.", "http_method": "DELETE", "http_path": "/location/cities/{cityId}", "complexity": "low"}
+      ],
+      "dependencies": [
+        "com.example.app.services.location.service.AddressService",
+        "com.example.app.services.location.service.CityService"
+      ],
+      "complexity": "medium",
+      "notes": ["Country lookups appear to be internal - not exposed here."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/payment/controller/PaymentController.java",
+      "package": "com.example.app.services.payment.controller",
+      "class_name": "PaymentController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "payment",
+      "summary": "REST controller for /payments. Read/update/delete payments and expose a details projection; creation of payments is driven implicitly by the rental flow rather than a POST endpoint here.",
+      "key_methods": [
+        {"name": "getPaymentList", "signature": "public ResponseEntity<CollectionModel<PaymentDto.PaymentResponse>> getPaymentList(Pageable pageable)", "description": "Paginated payments.", "http_method": "GET", "http_path": "/payments", "complexity": "low"},
+        {"name": "getPayment", "signature": "public ResponseEntity<PaymentDto.PaymentResponse> getPayment(Integer paymentId)", "description": "Read payment.", "http_method": "GET", "http_path": "/payments/{paymentId}", "complexity": "low"},
+        {"name": "updatePayment", "signature": "public ResponseEntity<Void> updatePayment(Integer paymentId, PaymentDto.PaymentRequest model)", "description": "Update payment.", "http_method": "PUT", "http_path": "/payments/{paymentId}", "complexity": "low"},
+        {"name": "deletePayment", "signature": "public ResponseEntity<Void> deletePayment(Integer paymentId)", "description": "Delete payment.", "http_method": "DELETE", "http_path": "/payments/{paymentId}", "complexity": "low"},
+        {"name": "getPaymentDetails", "signature": "public ResponseEntity<PaymentDto.PaymentResponse> getPaymentDetails(Integer paymentId)", "description": "Details projection.", "http_method": "GET", "http_path": "/payments/{paymentId}/details", "complexity": "low"}
+      ],
+      "dependencies": ["com.example.app.services.payment.service.PaymentService"],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/rental/controller/RentalController.java",
+      "package": "com.example.app.services.rental.controller",
+      "class_name": "RentalController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "rental",
+      "summary": "REST controller for /rentals. Handles renting a DVD, returning a DVD, and CRUD operations on rental records. Defaults missing rental/return dates to now on the server side.",
+      "key_methods": [
+        {"name": "getRentalList", "signature": "public ResponseEntity<CollectionModel<RentalDto.RentalResponse>> getRentalList(Pageable pageable)", "description": "Paginated rentals.", "http_method": "GET", "http_path": "/rentals", "complexity": "low"},
+        {"name": "rentDvd", "signature": "public ResponseEntity<Void> rentDvd(@RequestBody RentalDto.RentalCreateRequest model)", "description": "Create a new rental; defaults rentalDate to now when omitted; returns 201 with Location.", "http_method": "POST", "http_path": "/rentals", "complexity": "medium"},
+        {"name": "getRental", "signature": "public ResponseEntity<RentalDto.RentalResponse> getRental(Integer rentalId)", "description": "Read rental.", "http_method": "GET", "http_path": "/rentals/{rentalId}", "complexity": "low"},
+        {"name": "updateRental", "signature": "public ResponseEntity<Void> updateRental(Integer rentalId, RentalDto.RentalUpdateRequest model)", "description": "Update rental.", "http_method": "PUT", "http_path": "/rentals/{rentalId}", "complexity": "low"},
+        {"name": "deleteRental", "signature": "public ResponseEntity<Void> deleteRental(Integer rentalId)", "description": "Delete rental.", "http_method": "DELETE", "http_path": "/rentals/{rentalId}", "complexity": "low"},
+        {"name": "returnDvd", "signature": "public ResponseEntity<Void> returnDvd(@RequestBody Map<String, String> input)", "description": "Marks a rental as returned; defaults returnDate to now when omitted.", "http_method": "PUT", "http_path": "/rentals/return", "complexity": "medium"}
+      ],
+      "dependencies": ["com.example.app.services.rental.service.RentalService"],
+      "complexity": "medium",
+      "notes": [
+        "returnDvd uses an untyped Map<String, String> request body - a dedicated DTO would improve validation and OpenAPI docs.",
+        "Server-side default for missing dates keeps clients simple but hides intent from the API contract."
+      ]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/rental/service/RentalServiceImpl.java",
+      "package": "com.example.app.services.rental.service",
+      "class_name": "RentalServiceImpl",
+      "kind": "class",
+      "layer": "service",
+      "module": "rental",
+      "summary": "RentalService implementation. Orchestrates the rent-a-DVD and return-a-DVD workflows: verifies inventory, creates rental records, computes rental price via FilmService, and persists related payment records.",
+      "key_methods": [
+        {"name": "rentDvd", "signature": "public RentalDto.Rental rentDvd(RentalDto.RentalCreateRequest model)", "description": "Creates a rental, links it to inventory, and records the initial payment. Runs in a transaction.", "http_method": null, "http_path": null, "complexity": "high"},
+        {"name": "returnDvd", "signature": "public RentalDto.Rental returnDvd(Map<String, String> input)", "description": "Marks the rental as returned by writing the return timestamp.", "http_method": null, "http_path": null, "complexity": "medium"},
+        {"name": "getRental", "signature": "public Optional<RentalDto.Rental> getRental(Integer rentalId)", "description": "Read rental by id.", "http_method": null, "http_path": null, "complexity": "low"},
+        {"name": "updateRental", "signature": "public RentalDto.Rental updateRental(Integer rentalId, RentalDto.RentalUpdateRequest model)", "description": "Patches an existing rental.", "http_method": null, "http_path": null, "complexity": "medium"},
+        {"name": "deleteRental", "signature": "public void deleteRental(Integer rentalId)", "description": "Removes a rental.", "http_method": null, "http_path": null, "complexity": "low"}
+      ],
+      "dependencies": [
+        "com.example.app.services.rental.repository.RentalRepository",
+        "com.example.app.services.payment.repository.PaymentRepository",
+        "com.example.app.services.catalog.service.FilmService"
+      ],
+      "complexity": "high",
+      "notes": [
+        "Cross-module coordination (rental + payment + catalog) makes this the highest-complexity service.",
+        "@Transactional at method level ensures rental + payment write atomically."
+      ]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/staff/controller/StaffController.java",
+      "package": "com.example.app.services.staff.controller",
+      "class_name": "StaffController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "staff",
+      "summary": "REST controller for /staffs. CRUD on staff plus a staff-details projection.",
+      "key_methods": [
+        {"name": "getStaffList", "signature": "public ResponseEntity<CollectionModel<StaffDto.StaffResponse>> getStaffList(Pageable pageable)", "description": "Paginated staff.", "http_method": "GET", "http_path": "/staffs", "complexity": "low"},
+        {"name": "addStaff", "signature": "public ResponseEntity<Void> addStaff(StaffDto.StaffRequest model)", "description": "Create staff.", "http_method": "POST", "http_path": "/staffs", "complexity": "low"},
+        {"name": "getStaff", "signature": "public ResponseEntity<StaffDto.StaffResponse> getStaff(Integer staffId)", "description": "Read staff.", "http_method": "GET", "http_path": "/staffs/{staffId}", "complexity": "low"},
+        {"name": "updateStaff", "signature": "public ResponseEntity<Void> updateStaff(Integer staffId, StaffDto.StaffRequest model)", "description": "Update staff.", "http_method": "PUT", "http_path": "/staffs/{staffId}", "complexity": "low"},
+        {"name": "deleteStaff", "signature": "public ResponseEntity<Void> deleteStaff(Integer staffId)", "description": "Delete staff.", "http_method": "DELETE", "http_path": "/staffs/{staffId}", "complexity": "low"},
+        {"name": "getStaffDetails", "signature": "public ResponseEntity<StaffDetailsDto.StaffDetailsResponse> getStaffDetails(Integer staffId)", "description": "Denormalized staff view.", "http_method": "GET", "http_path": "/staffs/{staffId}/details", "complexity": "low"}
+      ],
+      "dependencies": ["com.example.app.services.staff.service.StaffService"],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/store/controller/StoreController.java",
+      "package": "com.example.app.services.store.controller",
+      "class_name": "StoreController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "store",
+      "summary": "REST controller for /stores. CRUD on stores plus nested management of the staff assigned to a store and a store-details projection.",
+      "key_methods": [
+        {"name": "getStoreList", "signature": "public ResponseEntity<CollectionModel<StoreDto.StoreResponse>> getStoreList(Pageable pageable)", "description": "List stores.", "http_method": "GET", "http_path": "/stores", "complexity": "low"},
+        {"name": "addStore", "signature": "public ResponseEntity<Void> addStore(StoreDto.StoreRequest model)", "description": "Create store.", "http_method": "POST", "http_path": "/stores", "complexity": "low"},
+        {"name": "getStore", "signature": "public ResponseEntity<StoreDto.StoreResponse> getStore(Integer storeId)", "description": "Read store.", "http_method": "GET", "http_path": "/stores/{storeId}", "complexity": "low"},
+        {"name": "updateStore", "signature": "public ResponseEntity<Void> updateStore(Integer storeId, StoreDto.StoreRequest model)", "description": "Update store.", "http_method": "PUT", "http_path": "/stores/{storeId}", "complexity": "low"},
+        {"name": "deleteStore", "signature": "public ResponseEntity<Void> deleteStore(Integer storeId)", "description": "Delete store.", "http_method": "DELETE", "http_path": "/stores/{storeId}", "complexity": "low"},
+        {"name": "getStoreStaffList", "signature": "public ResponseEntity<CollectionModel<StaffDto.StaffResponse>> getStoreStaffList(Integer storeId)", "description": "Staff at store.", "http_method": "GET", "http_path": "/stores/{storeId}/staffs", "complexity": "low"},
+        {"name": "addStoreStaff", "signature": "public ResponseEntity<Void> addStoreStaff(Integer storeId, Integer staffId)", "description": "Assign staff to store.", "http_method": "POST", "http_path": "/stores/{storeId}/staffs/{staffId}", "complexity": "low"},
+        {"name": "updateStoreStaff", "signature": "public ResponseEntity<Void> updateStoreStaff(Integer storeId, Integer staffId, StaffDto.StaffRequest model)", "description": "Update store staff.", "http_method": "PUT", "http_path": "/stores/{storeId}/staffs/{staffId}", "complexity": "low"},
+        {"name": "deleteStoreStaff", "signature": "public ResponseEntity<Void> deleteStoreStaff(Integer storeId, Integer staffId)", "description": "Remove staff from store.", "http_method": "DELETE", "http_path": "/stores/{storeId}/staffs/{staffId}", "complexity": "low"},
+        {"name": "getStoreDetails", "signature": "public ResponseEntity<StoreDetailsDto.StoreDetailsResponse> getStoreDetails(Integer storeId)", "description": "Store details projection.", "http_method": "GET", "http_path": "/stores/{storeId}/details", "complexity": "low"}
+      ],
+      "dependencies": ["com.example.app.services.store.service.StoreService", "com.example.app.services.staff.service.StaffService"],
+      "complexity": "medium",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/store/controller/ReportController.java",
+      "package": "com.example.app.services.store.controller",
+      "class_name": "ReportController",
+      "kind": "class",
+      "layer": "controller",
+      "module": "store",
+      "summary": "REST controller for /reports. Exposes two sales aggregation reports: sales grouped by category and sales grouped by store.",
+      "key_methods": [
+        {"name": "reportSalesByCategory", "signature": "public ResponseEntity<CollectionModel<CategorySalesDto.CategorySalesResponse>> reportSalesByCategory()", "description": "Returns totals grouped by film category.", "http_method": "GET", "http_path": "/reports/sales/categories", "complexity": "medium"},
+        {"name": "reportSalesByStore", "signature": "public ResponseEntity<CollectionModel<StoreSalesDto.StoreSalesResponse>> reportSalesByStore()", "description": "Returns totals grouped by store.", "http_method": "GET", "http_path": "/reports/sales/stores", "complexity": "medium"}
+      ],
+      "dependencies": ["com.example.app.services.store.service.ReportService"],
+      "complexity": "medium",
+      "notes": ["Aggregation is delegated to the repository/Querydsl layer."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/catalog/repository/custom/FilmRepositoryCustomImpl.java",
+      "package": "com.example.app.services.catalog.repository.custom",
+      "class_name": "FilmRepositoryCustomImpl",
+      "kind": "class",
+      "layer": "repository",
+      "module": "catalog",
+      "summary": "Querydsl-based custom repository implementation for Film. Assembles dynamic WHERE clauses from FilterOption (category, releaseYear, rating) and applies pagination against the QFilm generated types.",
+      "key_methods": [
+        {"name": "findFilmList", "signature": "public List<Film> findFilmList(FilmDto.FilterOption condition, Pageable pageable)", "description": "Executes a typed Querydsl query with dynamic predicates and pagination.", "http_method": null, "http_path": null, "complexity": "medium"}
+      ],
+      "dependencies": ["com.querydsl.jpa.impl.JPAQueryFactory"],
+      "complexity": "medium",
+      "notes": ["Predicates are built with BooleanBuilder and null-guarded per filter."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/catalog/assembler/FilmRepresentationModelAssembler.java",
+      "package": "com.example.app.services.catalog.assembler",
+      "class_name": "FilmRepresentationModelAssembler",
+      "kind": "class",
+      "layer": "assembler",
+      "module": "catalog",
+      "summary": "Spring HATEOAS assembler that converts FilmDto.Film into FilmDto.FilmResponse with self, actors and details links.",
+      "key_methods": [
+        {"name": "toModel", "signature": "public FilmDto.FilmResponse toModel(FilmDto.Film entity)", "description": "Wraps the DTO with HATEOAS links pointing at related resources.", "http_method": null, "http_path": null, "complexity": "low"}
+      ],
+      "dependencies": ["org.springframework.hateoas.server.RepresentationModelAssembler"],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/catalog/domain/entity/FilmEntity.java",
+      "package": "com.example.app.services.catalog.domain.entity",
+      "class_name": "FilmEntity",
+      "kind": "class",
+      "layer": "entity",
+      "module": "catalog",
+      "summary": "JPA entity mapped to the sakila.film table. Uses @Enumerated for FilmRating and @Convert for special features and languages.",
+      "key_methods": [],
+      "dependencies": ["jakarta.persistence.Entity", "com.example.app.common.constant.FilmRating"],
+      "complexity": "low",
+      "notes": ["Lombok generates constructors, getters, setters."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/catalog/domain/dto/FilmDto.java",
+      "package": "com.example.app.services.catalog.domain.dto",
+      "class_name": "FilmDto",
+      "kind": "class",
+      "layer": "dto",
+      "module": "catalog",
+      "summary": "Static container for Film-related DTOs: Film (domain), FilmRequest (create/update input), FilmResponse (HATEOAS response), and FilterOption (query filter).",
+      "key_methods": [],
+      "dependencies": [],
+      "complexity": "low",
+      "notes": ["Grouping DTOs under one outer class is a common convention in this codebase."]
+    },
+    {
+      "file_path": "src/main/java/com/example/app/common/constant/FilmRating.java",
+      "package": "com.example.app.common.constant",
+      "class_name": "FilmRating",
+      "kind": "enum",
+      "layer": "constant",
+      "module": "common",
+      "summary": "Enumeration of MPAA film ratings (G, PG, PG-13, R, NC-17) used by FilmEntity and FilmController filters.",
+      "key_methods": [],
+      "dependencies": [],
+      "complexity": "low",
+      "notes": []
+    },
+    {
+      "file_path": "src/main/java/com/example/app/services/auth/domain/vo/UserRole.java",
+      "package": "com.example.app.services.auth.domain.vo",
+      "class_name": "UserRole",
+      "kind": "enum",
+      "layer": "other",
+      "module": "auth",
+      "summary": "Role definitions used by @Secured method annotations. Exposes a nested Constants class so role names can be referenced from annotations as compile-time constants.",
+      "key_methods": [],
+      "dependencies": [],
+      "complexity": "low",
+      "notes": ["Constants.ROLE_READ and ROLE_MANAGE drive access control across every controller."]
+    }
+  ]
+}
